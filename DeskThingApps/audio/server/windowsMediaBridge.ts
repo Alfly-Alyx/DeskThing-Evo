@@ -79,6 +79,14 @@ export class WindowsMediaBridge {
   private stopped = false;
   private lastJriverDiagnostic = "";
   private lastWmpDiagnostic = "";
+  // A MediaMonkey stuck on a dialog blocks every COM call. Each timeout
+  // recycles the worker, so without a pause a new PowerShell starts every few
+  // seconds for as long as MediaMonkey stays stuck.
+  private mediaMonkeyTimeouts = 0;
+  private mediaMonkeyPauseMs = 0;
+  private mediaMonkeyPauseTimer: ReturnType<typeof setTimeout> | undefined;
+  // Callers polling together share one request: count its answer only once.
+  private mediaMonkeyNotedRequest: Promise<BridgeResponse> | undefined;
 
   public initialize(): void {
     // Only an explicit lifecycle start can undo stop(). A late read from an
@@ -230,6 +238,8 @@ export class WindowsMediaBridge {
   public async getRunningLegacyPlayers(): Promise<string[]> {
     const response = await this.readOnlyRequest({ command: "running_players" });
     if (!response.ok || !Array.isArray(response.players)) return [];
+    // A MediaMonkey that was closed starts afresh when it is opened again.
+    if (!response.players.includes("mediamonkey")) this.resetMediaMonkeyPause();
     return response.players.filter((player): player is string =>
       ["jriver", "mediamonkey", "wmp"].includes(player),
     );
@@ -310,7 +320,13 @@ export class WindowsMediaBridge {
   }
 
   public async getMediaMonkeyStatus(): Promise<MediaMonkeyStatus | null> {
-    const response = await this.readOnlyRequest({ command: "mediamonkey_status" });
+    if (this.mediaMonkeyPauseTimer) return null;
+    const request = this.readOnlyRequest({ command: "mediamonkey_status" });
+    const response = await request;
+    if (this.mediaMonkeyNotedRequest !== request) {
+      this.mediaMonkeyNotedRequest = request;
+      this.noteMediaMonkeyStatus(response);
+    }
     if (!response.ok || !response.id || !response.title) return null;
     return {
       id: response.id,
@@ -329,6 +345,28 @@ export class WindowsMediaBridge {
       isPlaying: Boolean(response.isPlaying),
       hasAudioSession: Boolean(response.hasAudioSession),
     };
+  }
+
+  private noteMediaMonkeyStatus(response: BridgeResponse): void {
+    if (response.error === "bridge_stopped") return;
+    if (response.error !== "bridge_timeout") {
+      this.mediaMonkeyTimeouts = 0;
+      this.mediaMonkeyPauseMs = 0;
+      return;
+    }
+    this.mediaMonkeyTimeouts += 1;
+    if (this.mediaMonkeyTimeouts < 2 || this.stopped) return;
+    this.mediaMonkeyTimeouts = 0;
+    this.mediaMonkeyPauseMs = Math.min(
+      300_000,
+      this.mediaMonkeyPauseMs ? this.mediaMonkeyPauseMs * 2 : 30_000,
+    );
+    console.warn(
+      `[WindowsMediaBridge] MediaMonkey is not answering; next check in ${this.mediaMonkeyPauseMs / 1000} s.`,
+    );
+    this.mediaMonkeyPauseTimer = setTimeout(() => {
+      this.mediaMonkeyPauseTimer = undefined;
+    }, this.mediaMonkeyPauseMs);
   }
 
   public async jriverCommand(
@@ -370,8 +408,16 @@ export class WindowsMediaBridge {
     return response.ok;
   }
 
+  private resetMediaMonkeyPause(): void {
+    if (this.mediaMonkeyPauseTimer) clearTimeout(this.mediaMonkeyPauseTimer);
+    this.mediaMonkeyPauseTimer = undefined;
+    this.mediaMonkeyTimeouts = 0;
+    this.mediaMonkeyPauseMs = 0;
+  }
+
   public stop(): void {
     this.stopped = true;
+    this.resetMediaMonkeyPause();
     const child = this.child;
     this.inFlightReads.clear();
     if (child) this.handleStopped(child);

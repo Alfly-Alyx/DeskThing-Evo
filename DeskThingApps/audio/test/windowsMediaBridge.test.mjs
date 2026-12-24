@@ -301,3 +301,74 @@ test('a broken input pipe settles requests without retaining a failed worker', a
   f.children[1].respond(0, {id:'firefox.exe',isPlaying:true})
   assert.equal((await fresh).id, 'firefox.exe')
 })
+
+test('the WMP seek passes the position to the player as a plain double', () => {
+  // A real Windows Media Player refused 77.408 s with InvalidCastException and
+  // accepted only whole seconds, so fast-forward from a reported position failed.
+  const script = readFileSync(new URL('../server/windowsMediaBridge.ps1', import.meta.url), 'utf8')
+  const seek = script.split(/\r?\n/).filter(line => /'seek'\s*\{\s*\$controls\.currentPosition/.test(line))
+  assert.equal(seek.length, 1)
+  assert.match(seek[0], /currentPosition = \[double\]\(/)
+})
+
+test('a MediaMonkey that stops answering is checked less and less often, then normally again', async () => {
+  const f = fixture()
+  const timeOut = async () => {
+    const result = f.bridge.getMediaMonkeyStatus()
+    await f.tick(2500)
+    assert.equal(await result, null)
+  }
+  await timeOut()
+  await timeOut()
+  assert.equal(f.children.length, 2)
+  assert.match(f.logs.at(-1), /next check in 30 s/)
+
+  // While paused, no request reaches a worker and no new PowerShell starts.
+  assert.equal(await f.bridge.getMediaMonkeyStatus(), null)
+  assert.equal(f.children.length, 2)
+  await f.tick(30_000)
+
+  await timeOut()
+  await timeOut()
+  assert.match(f.logs.at(-1), /next check in 60 s/)
+  await f.tick(60_000)
+
+  // Other players are not held back by the pause.
+  const wmp = f.bridge.getWmpStatus()
+  const child = f.children.at(-1)
+  child.respond(child.requests.length - 1, { id: 'a', title: 'A', durationMs: 1, positionMs: 0, isPlaying: true })
+  assert.equal((await wmp).title, 'A')
+
+  const answered = f.bridge.getMediaMonkeyStatus()
+  child.respond(child.requests.length - 1, { id: 'b', title: 'B', durationMs: 1, positionMs: 0, isPlaying: true })
+  assert.equal((await answered).title, 'B')
+  await timeOut()
+  await timeOut()
+  assert.match(f.logs.at(-1), /next check in 30 s/)
+})
+
+test('one MediaMonkey timeout shared by two callers counts once', async () => {
+  const f = fixture()
+  const first = f.bridge.getMediaMonkeyStatus()
+  const second = f.bridge.getMediaMonkeyStatus()
+  await f.tick(2500)
+  assert.deepEqual(await Promise.all([first, second]), [null, null])
+  assert.equal(f.logs.some(line => /next check/.test(line)), false)
+})
+
+test('closing MediaMonkey ends its pause, so a reopened MediaMonkey is seen at once', async () => {
+  const f = fixture()
+  for (let i = 0; i < 2; i++) {
+    const result = f.bridge.getMediaMonkeyStatus()
+    await f.tick(2500)
+    await result
+  }
+  assert.match(f.logs.at(-1), /next check in 30 s/)
+  const running = f.bridge.getRunningLegacyPlayers()
+  const child = f.children.at(-1)
+  child.respond(child.requests.length - 1, { players: ['wmp'] })
+  assert.deepEqual(await running, ['wmp'])
+  const status = f.bridge.getMediaMonkeyStatus()
+  child.respond(child.requests.length - 1, { id: 'b', title: 'B', durationMs: 1, positionMs: 0, isPlaying: true })
+  assert.equal((await status).title, 'B')
+})

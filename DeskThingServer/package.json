@@ -1,6 +1,6 @@
 {
   "name": "deskthing-evo",
-  "version": "0.13.80",
+  "version": "0.13.81",
   "description": "DeskThing Evo - version non officielle modifiée du logiciel DeskThing original créé par Riprod",
   "main": "./out/main/index.js",
   "author": "Alfly-Alyx",
@@ -124,7 +124,7 @@
         "filter": [
           "CTDrvInst.exe",
           "deskthing-evo-client-v0.13.33.zip",
-          "audio-v0.13.57.zip",
+          "audio-v0.13.58.zip",
           "vinylplayer-v0.13.14.zip"
         ]
       },

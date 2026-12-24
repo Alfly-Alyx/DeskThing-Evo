@@ -1355,7 +1355,9 @@ function Send-WmpCommand {
       'next' { $controls.next() }
       'previous' { $controls.previous() }
       'stop' { $controls.stop() }
-      'seek' { $controls.currentPosition = [math]::Max(0, $PositionMs) / 1000 }
+      # Windows Media Player refuses a fractional value produced by PowerShell's
+      # division unless it is passed as a plain double (InvalidCastException).
+      'seek' { $controls.currentPosition = [double]([math]::Max(0, $PositionMs)) / 1000 }
       default { return $false }
     }
     return $true

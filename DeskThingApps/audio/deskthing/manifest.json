@@ -2,7 +2,7 @@
   "id": "audio",
   "requires": [],
   "label": "Audio local Evo",
-  "version": "0.13.57",
+  "version": "0.13.58",
   "description": "Affichage et contrôle de JRiver, MediaMonkey, VLC et des lecteurs Windows",
   "author": "Riprod",
   "platforms": [

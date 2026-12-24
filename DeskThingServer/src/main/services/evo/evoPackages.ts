@@ -5,14 +5,14 @@ import { createHash } from 'node:crypto'
 import { gte, valid } from 'semver'
 
 export const EVO_VERSION = '0.13.33'
-export const EVO_AUDIO_VERSION = '0.13.57'
+export const EVO_AUDIO_VERSION = '0.13.58'
 export const EVO_VINYLPLAYER_VERSION = '0.13.14'
 export const EVO_CLIENT_ARCHIVE = `deskthing-evo-client-v${EVO_VERSION}.zip`
 export const EVO_AUDIO_ARCHIVE = `audio-v${EVO_AUDIO_VERSION}.zip`
 export const EVO_VINYLPLAYER_ARCHIVE = `vinylplayer-v${EVO_VINYLPLAYER_VERSION}.zip`
 export const EVO_FLASH_DRIVER = 'CTDrvInst.exe'
 export const EVO_CLIENT_SHA256 = '691bdb68da6dafd18103d88f5c767f2ef02bae3cbceec08addd7a05ad2c481b1'
-export const EVO_AUDIO_SHA256 = '3cc881d79678677db65f9970c4cbfc969282f4fc589ffee9f30afa2c3a12600b'
+export const EVO_AUDIO_SHA256 = '09de774e24c3ba7def7cca725eac26a8c899418ba4c073d6c0ed2e5f8d2dd0d4'
 export const EVO_VINYLPLAYER_SHA256 =
   '419c949fef80a13a1562823f4b82575c190ac530a06867b662d2a43755b3a4e6'
 export const EVO_FLASH_DRIVER_SHA256 =
