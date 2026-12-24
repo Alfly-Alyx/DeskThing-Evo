@@ -1,0 +1,122 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #101010;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+.album-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #101010;
+}
+
+.album-cover__image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Sampled text colors get a gentle opposite veil; busy covers remain readable. */
+.album-cover::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--clock-scrim) 0%,
+    var(--clock-scrim) 10%,
+    transparent 24%,
+    transparent 100%
+  ), linear-gradient(
+    to bottom,
+    transparent 20%,
+    var(--metadata-scrim) 36%,
+    var(--metadata-scrim) 64%,
+    transparent 82%
+  );
+}
+
+.album-cover__clock,
+.album-cover__metadata {
+  z-index: 1;
+}
+
+.album-cover__clock { text-shadow: var(--clock-shadow); }
+.album-cover__metadata { text-shadow: var(--metadata-shadow); }
+
+/* Equivalent to Vinyl's top-2, text-xl clock and p-8 centered text group. */
+.album-cover__clock {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 400;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.album-cover__metadata {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+.album-cover__metadata p {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.album-cover__album {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 300;
+}
+
+.album-cover__title {
+  font-size: 36px;
+  line-height: 40px;
+  font-weight: 700;
+}
+
+.album-cover__artist {
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 400;
+}

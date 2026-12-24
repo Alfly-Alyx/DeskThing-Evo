@@ -1,0 +1,30 @@
+{
+  "id": "audio",
+  "requires": [],
+  "label": "Audio local Evo",
+  "version": "0.13.57",
+  "description": "Affichage et contrôle de JRiver, MediaMonkey, VLC et des lecteurs Windows",
+  "author": "Riprod",
+  "platforms": [
+    "windows",
+    "linux",
+    "mac",
+    "mac64",
+    "macarm",
+    "arm64",
+    "x64"
+  ],
+  "homepage": "https://github.com/itsriprod/deskthing-apps",
+  "postinstall": false,
+  "repository": "https://github.com/itsriprod/deskthing-apps",
+  "template": "base",
+  "tags": [
+    "audiosource"
+  ],
+  "isAudioSource": true,
+  "requiredVersions": {
+    "server": ">=0.11.13",
+    "client": ">=0.11.2"
+  },
+  "updateUrl": "https://github.com/itsriprod/deskthing-apps"
+}

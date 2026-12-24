@@ -1,0 +1,16 @@
+{
+  "id": "screenshot",
+  "label": "Screenshot",
+  "version": "0.1.2",
+  "launchAction": "capture",
+  "description": "Capture le client DeskThing affiché et enregistre un PNG sur le PC, sans redémarrer ADB.",
+  "author": "Alfly-Alyx",
+  "platforms": ["windows", "linux", "mac"],
+  "homepage": "https://deskthing.app",
+  "repository": "https://github.com/ItsRiprod/Deskthing-Apps",
+  "updateUrl": "https://github.com/ItsRiprod/Deskthing-Apps",
+  "template": "base",
+  "tags": ["webappOnly"],
+  "requires": [],
+  "requiredVersions": { "server": ">=0.11.17", "client": ">=0.11.2" }
+}

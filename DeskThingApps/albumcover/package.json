@@ -1,0 +1,33 @@
+{
+  "name": "albumcover",
+  "version": "0.1.9",
+  "private": true,
+  "type": "module",
+  "main": "dist/server/index.js",
+  "description": "A centered album-cover display for the standard DeskThing client",
+  "author": "Alfly-Alyx",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "deskthing package --no-release=true",
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@deskthing/client": "0.11.2",
+    "@deskthing/server": "0.11.6",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@deskthing/cli": "0.11.15",
+    "@deskthing/types": "0.11.18",
+    "@types/node": "22.20.1",
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "vite": "6.4.3"
+  }
+}

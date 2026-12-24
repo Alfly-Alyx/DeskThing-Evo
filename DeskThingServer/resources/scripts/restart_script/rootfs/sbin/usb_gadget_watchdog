@@ -1,0 +1,123 @@
+#!/bin/sh
+
+# DeskThing host connection watchdog.
+#
+# The DeskThing remains powered while Windows restarts. Some USB controllers
+# then keep the gadget in a stale "configured" state even though the host no
+# longer enumerates it. Once a successful DeskThing connection has been seen,
+# this watchdog forces a USB gadget re-enumeration if the local DeskThing
+# heartbeat disappears for a sustained period while the USB controller is no
+# longer configured. A host-side ADB restart leaves USB configured and must not
+# restart, power off, or re-enumerate the physical DeskThing.
+
+HEARTBEAT_FILE="/var/run/deskthing_host_heartbeat"
+MAINTENANCE_FILE="/var/run/deskthing_host_maintenance"
+PID_FILE="/var/run/usb_gadget_watchdog.pid"
+LAST_HEARTBEAT=""
+MISSING_SAMPLES=0
+REQUIRED_MISSING_SAMPLES=30
+RECOVERY_ARMED="false"
+RECOVERY_ATTEMPTS=0
+MAX_RECOVERY_ATTEMPTS=4
+UNCONFIGURED_SAMPLES=0
+REQUIRED_UNCONFIGURED_SAMPLES=10
+MAINTENANCE_SAMPLES=0
+MAX_MAINTENANCE_SAMPLES=150
+
+if [ -r "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+    exit 0
+fi
+echo $$ > "$PID_FILE"
+trap 'rm -f "$PID_FILE"' EXIT
+trap 'rm -f "$PID_FILE"; exit 0' INT TERM
+
+recover_usb() {
+    # Limit attempts before the first heartbeat too: with a charger-only cable
+    # or a PC that is off, USB never becomes configured and the gadget would
+    # otherwise be cycled every ~28 seconds forever.
+    RECOVERY_ATTEMPTS=$((RECOVERY_ATTEMPTS + 1))
+    if [ "$RECOVERY_ATTEMPTS" -gt "$MAX_RECOVERY_ATTEMPTS" ]; then
+        echo "usb_gadget_watchdog: USB recovery still unavailable; keeping device powered and backing off" > /dev/kmsg
+        RECOVERY_ATTEMPTS=0
+        MISSING_SAMPLES=0
+        UNCONFIGURED_SAMPLES=0
+        sleep 60
+        return 0
+    fi
+
+    echo "usb_gadget_watchdog: host unavailable, cycling USB gadget" > /dev/kmsg
+    /sbin/restart_usb --force
+    rm -f "$HEARTBEAT_FILE"
+    LAST_HEARTBEAT=""
+    MISSING_SAMPLES=0
+    UNCONFIGURED_SAMPLES=0
+    sleep 8
+}
+
+while true; do
+    if [ -e "$MAINTENANCE_FILE" ]; then
+        MAINTENANCE_SAMPLES=$((MAINTENANCE_SAMPLES + 1))
+        MISSING_SAMPLES=0
+        UNCONFIGURED_SAMPLES=0
+
+        if [ "$MAINTENANCE_SAMPLES" -lt "$MAX_MAINTENANCE_SAMPLES" ]; then
+            sleep 2
+            continue
+        fi
+
+        echo "usb_gadget_watchdog: expiring stale host maintenance lease" > /dev/kmsg
+        rm -f "$MAINTENANCE_FILE"
+    fi
+    MAINTENANCE_SAMPLES=0
+
+    CURRENT_HEARTBEAT=""
+    if [ -r "$HEARTBEAT_FILE" ]; then
+        CURRENT_HEARTBEAT="$(cat "$HEARTBEAT_FILE")"
+    fi
+
+    if [ -n "$CURRENT_HEARTBEAT" ] && [ "$CURRENT_HEARTBEAT" != "$LAST_HEARTBEAT" ]; then
+        LAST_HEARTBEAT="$CURRENT_HEARTBEAT"
+        RECOVERY_ARMED="true"
+        RECOVERY_ATTEMPTS=0
+        MISSING_SAMPLES=0
+        UNCONFIGURED_SAMPLES=0
+    elif [ "$RECOVERY_ARMED" = "true" ]; then
+        UDC_DEVICE="$(ls -1 /sys/class/udc/ 2>/dev/null | head -n 1)"
+        USB_STATE="UNKNOWN"
+        if [ -n "$UDC_DEVICE" ] && [ -r "/sys/class/udc/${UDC_DEVICE}/state" ]; then
+            USB_STATE="$(tr '[:lower:]' '[:upper:]' < "/sys/class/udc/${UDC_DEVICE}/state")"
+        fi
+
+        if [ "$USB_STATE" = "CONFIGURED" ]; then
+            # The cable and gadget are healthy. The host ADB daemon may have
+            # been restarted by AndroLink; leave the DeskThing untouched.
+            MISSING_SAMPLES=0
+        else
+            MISSING_SAMPLES=$((MISSING_SAMPLES + 1))
+            if [ "$MISSING_SAMPLES" -ge "$REQUIRED_MISSING_SAMPLES" ]; then
+                recover_usb
+            fi
+        fi
+    else
+        UDC_DEVICE="$(ls -1 /sys/class/udc/ 2>/dev/null | head -n 1)"
+        USB_STATE="UNKNOWN"
+        if [ -n "$UDC_DEVICE" ] && [ -r "/sys/class/udc/${UDC_DEVICE}/state" ]; then
+            USB_STATE="$(tr '[:lower:]' '[:upper:]' < "/sys/class/udc/${UDC_DEVICE}/state")"
+        fi
+
+        if [ "$USB_STATE" = "CONFIGURED" ]; then
+            UNCONFIGURED_SAMPLES=0
+            RECOVERY_ATTEMPTS=0
+            # Never infer a device restart from a missing host heartbeat. ADB
+            # is shared and another desktop application may legitimately stop
+            # or replace its daemon.
+        else
+            UNCONFIGURED_SAMPLES=$((UNCONFIGURED_SAMPLES + 1))
+            if [ "$UNCONFIGURED_SAMPLES" -ge "$REQUIRED_UNCONFIGURED_SAMPLES" ]; then
+                recover_usb
+            fi
+        fi
+    fi
+
+    sleep 2
+done

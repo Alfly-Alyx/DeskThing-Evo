@@ -1,0 +1,8 @@
+# Machine-specific observations, recovery data and unsigned test binaries.
+out/
+# One-off local recovery/trial scripts, not product setup or supported tooling.
+/archive-known-init-backup.sh
+/inspect-system-slot.sh
+/install-usb-startup.sh
+/test-device-class.sh
+/test-ffs-os-descriptors.sh

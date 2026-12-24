@@ -1,0 +1,77 @@
+#!/bin/sh
+
+printToKmsg() { echo "$1" && echo "$1" > /dev/kmsg; }
+FORCE_RESTART="false"
+if [ "$1" = "--force" ]; then FORCE_RESTART="true"; fi
+
+# Keeps this script from interfering with S49usbgadget on boot.
+if [ -e /var/run/usb_gadget_done ]; then
+   printToKmsg "restart_usb: usb_gadget is done"
+else
+   printToKmsg "restart_usb: usb_gadget hasn't run. Exiting"
+   exit 1
+fi
+
+GADGET="/sys/kernel/config/usb_gadget/g1"
+if [ -d "$GADGET" ]; then
+   printToKmsg "restart_usb: USB gadget exists"
+else
+   printToKmsg "restart_usb: USB gadget doesn't exist. Something is wrong. Exiting."
+   exit 1
+fi
+
+UDC_DEVICE="$(ls -1 /sys/class/udc/ 2>/dev/null | head -n 1)"
+if [ -z "$UDC_DEVICE" ]; then
+   printToKmsg "restart_usb: No USB device controller found. Exiting."
+   exit 1
+fi
+
+if [ -e /sys/class/android_usb/android0/state ]; then
+   USB_STATE="$(cat /sys/class/android_usb/android0/state)"
+else
+   USB_STATE="$(cat "/sys/class/udc/${UDC_DEVICE}/state" 2>/dev/null | tr '[:lower:]' '[:upper:]')"
+fi
+printToKmsg "restart_usb: USB is $USB_STATE"
+
+bind_with_retry() {
+   BIND_ATTEMPT=1
+   MAX_BIND_ATTEMPTS=6
+   while [ "$BIND_ATTEMPT" -le "$MAX_BIND_ATTEMPTS" ]; do
+      if echo "$UDC_DEVICE" > "$GADGET/UDC"; then
+         printToKmsg "restart_usb: USB gadget rebound successfully on attempt $BIND_ATTEMPT"
+         return 0
+      fi
+
+      printToKmsg "restart_usb: rebind attempt $BIND_ATTEMPT/$MAX_BIND_ATTEMPTS failed"
+      echo "" > "$GADGET/UDC" 2>/dev/null
+      BIND_ATTEMPT=$((BIND_ATTEMPT + 1))
+      sleep 3
+   done
+   return 1
+}
+
+if [ "$FORCE_RESTART" = "true" ]; then
+   printToKmsg "restart_usb: Forcing USB gadget re-enumeration"
+   echo "" > "$GADGET/UDC"
+   sleep 3
+   if ! bind_with_retry; then
+      printToKmsg "restart_usb: USB gadget rebind failed after retries; keeping device powered"
+      exit 1
+   fi
+elif [ "$USB_STATE" = "CONFIGURED" ]; then
+   printToKmsg "restart_usb: Do nothing."
+elif [ "$USB_STATE" = "CONNECTED" ]; then
+   printToKmsg "restart_usb: Configuring without restarting"
+   if ! bind_with_retry; then
+      exit 1
+   fi
+else
+   printToKmsg "restart_usb: Restarting USB"
+   sleep 5
+   echo "" > "$GADGET/UDC" 2>/dev/null
+   if ! bind_with_retry; then
+      exit 1
+   fi
+fi
+
+printToKmsg "restart_usb: done"

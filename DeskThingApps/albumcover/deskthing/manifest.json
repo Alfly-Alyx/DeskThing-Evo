@@ -1,0 +1,18 @@
+{
+  "id": "albumcover",
+  "requires": [],
+  "label": "Album Cover",
+  "version": "0.1.9",
+  "description": "L’affichage Vinyl sans disque : pochette centrée en fond, album, titre, interprète et horloge.",
+  "author": "Alfly-Alyx",
+  "platforms": ["windows", "linux", "mac"],
+  "homepage": "https://deskthing.app",
+  "repository": "https://github.com/ItsRiprod/Deskthing-Apps",
+  "updateUrl": "https://github.com/ItsRiprod/Deskthing-Apps",
+  "template": "base",
+  "tags": ["webappOnly"],
+  "requiredVersions": {
+    "server": ">=0.11.13",
+    "client": ">=0.11.2"
+  }
+}

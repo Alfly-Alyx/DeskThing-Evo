@@ -1,0 +1,9 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Firmware scripts run under BusyBox on the DeskThing and must keep Unix line endings.
+DeskThingServer/resources/scripts/** text eol=lf
+DeskThingServer/resources/scripts/**/*.so binary
+DeskThingServer/resources/scripts/restart_script/rootfs/bin/coredhcp binary
+DeskThingServer/resources/scripts/restart_script/rootfs/tmp/busybox binary
+tools/usb-isolation/**/*.sh text eol=lf

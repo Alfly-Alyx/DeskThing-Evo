@@ -1,0 +1,21 @@
+
+# Global Ignores
+\node_modules
+\dist
+.env
+.env.old
+.vs/
+
+# Top Level Ignores
+/Releases
+/testingproj
+/.extras
+/mediawin
+/build
+/Legacy/mediawincs/DeskThingMediaCLI/bin
+/Legacy/mediawincs/DeskThingMedia/obj
+/Legacy/CommunityApps
+/discord/dist-legacy
+/discord/bin/build
+/discord/bin/lib/discord_social_sdk
+discord/bin/scripts/setupEnv.sh

@@ -1,0 +1,25 @@
+Screenshot uses the public DeskThing SDKs and ws.
+
+@deskthing/client 0.11.2, @deskthing/server 0.11.6, @deskthing/types 0.11.18
+Copyright (c) 2024 Riprod
+https://github.com/ItsRiprod/deskthing-app-client
+https://github.com/ItsRiprod/deskthing-app-server
+
+ws 8.21.3
+Copyright (c) 2011 Einar Otto Stangvik
+Copyright (c) 2013 Arnout Kazemier and contributors
+Copyright (c) 2016 Luigi Pinca and contributors
+https://github.com/websockets/ws
+
+core-js 3.50.0 (CLI-generated legacy polyfills)
+Copyright (c) 2013–2025 Denis Pushkarev (zloirock.ru)
+Copyright (c) 2025–2026 CoreJS Company (core-js.io)
+https://github.com/zloirock/core-js
+
+SystemJS 6.15.1 (CLI-generated legacy module loader)
+Copyright (C) 2013-2022 Guy Bedford
+https://github.com/systemjs/systemjs
+
+These libraries are provided under the MIT license. Their copyright and
+permission notices are retained in the installed packages and source
+repositories listed above.

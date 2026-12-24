@@ -1,0 +1,208 @@
+#!/bin/sh
+
+# DeskThing Evo: reliable ADB-only USB gadget startup.
+# No RNDIS function is exposed so Windows keeps its normal Internet route.
+
+GADGET="/sys/kernel/config/usb_gadget/g1"
+RUN_DIR="/var/run"
+DONE_FILE="${RUN_DIR}/usb_gadget_done"
+WATCHDOG_PID_FILE="${RUN_DIR}/usb_gadget_watchdog.pid"
+LOG_FILE="/var/log/usb-gadget-evo.log"
+ISOLATION_DIR="/usr/lib/deskthing-evo/usb-isolation"
+ISOLATION_LAUNCHER="$ISOLATION_DIR/launch-adbd.sh"
+ISOLATED="false"
+
+log_message() {
+    MESSAGE="USB_GADGET_EVO: $*"
+    echo "$MESSAGE"
+    echo "$MESSAGE" >> "$LOG_FILE" 2>/dev/null
+    echo "$MESSAGE" > /dev/kmsg 2>/dev/null
+}
+
+fail_startup() {
+    log_message "$*; leaving the DeskThing powered"
+    exit 1
+}
+
+start_watchdog() {
+    mkdir -p "$RUN_DIR"
+    echo 1 > "$DONE_FILE"
+
+    if [ ! -r "$WATCHDOG_PID_FILE" ] || ! kill -0 "$(cat "$WATCHDOG_PID_FILE")" 2>/dev/null; then
+        log_message "starting host connection watchdog"
+        /sbin/usb_gadget_watchdog >/dev/kmsg 2>&1 &
+    fi
+}
+
+log_message "startup begins"
+
+if [ -e "$ISOLATION_DIR" ] || [ -L "$ISOLATION_DIR" ]; then
+    [ ! -L "$ISOLATION_DIR" ] && [ -d "$ISOLATION_DIR" ] || fail_startup "invalid isolation directory"
+    [ ! -L "$ISOLATION_LAUNCHER" ] && [ -f "$ISOLATION_LAUNCHER" ] || fail_startup "isolation launcher missing"
+    /bin/sh "$ISOLATION_LAUNCHER" verify || fail_startup "isolation verification failed; no legacy fallback"
+    ISOLATED="true"
+    log_message "private ADB with automatic Windows WinUSB enrollment enabled"
+else
+    # The existing restart-script installation also copies S49 by itself.
+    # Until explicit isolation provisioning, preserve that established mode.
+    log_message "isolation bundle absent; preserving existing ADB-only startup"
+fi
+
+mkdir -p /dev/usb-ffs/adb "$RUN_DIR" || fail_startup "cannot create runtime directories"
+
+if ! grep -q " /sys/kernel/config " /proc/mounts; then
+    if ! mount -t configfs none /sys/kernel/config; then
+        fail_startup "configfs mount failed"
+    fi
+fi
+
+UDC_DEVICE=""
+UDC_WAIT=0
+while [ -z "$UDC_DEVICE" ] && [ "$UDC_WAIT" -lt 20 ]; do
+    UDC_DEVICE="$(ls -1 /sys/class/udc/ 2>/dev/null | head -n 1)"
+    if [ -z "$UDC_DEVICE" ]; then
+        UDC_WAIT=$((UDC_WAIT + 1))
+        sleep 1
+    fi
+done
+
+if [ -z "$UDC_DEVICE" ]; then
+    log_message "no USB device controller after 20 seconds"
+    exit 1
+fi
+
+log_message "using controller ${UDC_DEVICE}"
+
+mkdir -p "$GADGET" || fail_startup "cannot create gadget"
+
+# Never repurpose a composite gadget or any other product during startup.
+for EXISTING_FUNCTION in "$GADGET/functions/"*; do
+    [ -e "$EXISTING_FUNCTION" ] || continue
+    [ "$EXISTING_FUNCTION" = "$GADGET/functions/ffs.adb" ] || fail_startup "non-ADB gadget function found"
+done
+
+if [ -r "$GADGET/UDC" ] && [ -n "$(cat "$GADGET/UDC" 2>/dev/null)" ]; then
+    log_message "gadget already bound"
+    if [ "$ISOLATED" = "true" ]; then
+        /bin/sh "$ISOLATION_LAUNCHER" ready || fail_startup "bound gadget does not have verified private adbd"
+        [ "$(cat "$GADGET/bcdDevice")" = 0x0101 ] || fail_startup "bound gadget has wrong descriptor revision"
+        [ "$(cat "$GADGET/os_desc/use")" = 1 ] || fail_startup "bound gadget has no Microsoft descriptors"
+        [ "$(cat "$GADGET/bDeviceClass")" = 0xff ] || fail_startup "bound gadget has wrong device class"
+        [ "$(cat "$GADGET/bDeviceSubClass")" = 0x42 ] || fail_startup "bound gadget has wrong device subclass"
+        [ "$(cat "$GADGET/bDeviceProtocol")" = 0x01 ] || fail_startup "bound gadget has wrong device protocol"
+    fi
+    start_watchdog
+    exit 0
+fi
+
+echo 0x1d6b > "$GADGET/idVendor" || fail_startup "cannot set vendor"
+echo 0x1014 > "$GADGET/idProduct" || fail_startup "cannot set product"
+if [ "$ISOLATED" = "true" ]; then
+    echo 0x0101 > "$GADGET/bcdDevice" || fail_startup "cannot set isolated descriptor revision"
+else
+    echo 0x0100 > "$GADGET/bcdDevice" || fail_startup "cannot set legacy descriptor revision"
+fi
+echo 0x0200 > "$GADGET/bcdUSB" || fail_startup "cannot set USB version"
+
+# ADB remains FF/42/01 on the wire. This ADB-only device-level marker prevents
+# stock libusb ADB 36 from claiming EVO's private WinUSB interface.
+if [ "$ISOLATED" = "true" ]; then
+    echo 0xff > "$GADGET/bDeviceClass" || fail_startup "cannot set device class"
+    echo 0x42 > "$GADGET/bDeviceSubClass" || fail_startup "cannot set device subclass"
+    echo 0x01 > "$GADGET/bDeviceProtocol" || fail_startup "cannot set device protocol"
+else
+    # Preserve Riprod's stock-adbd/libusb compatibility when not provisioned.
+    echo 0x00 > "$GADGET/bDeviceClass" || fail_startup "cannot set legacy device class"
+    echo 0x00 > "$GADGET/bDeviceSubClass" || fail_startup "cannot set legacy device subclass"
+    echo 0x00 > "$GADGET/bDeviceProtocol" || fail_startup "cannot set legacy device protocol"
+fi
+
+mkdir -p "$GADGET/strings/0x409" || fail_startup "cannot create device strings"
+SERIAL_NUMBER="$(cat /sys/class/efuse/usid 2>/dev/null | tr -d '\r\n')"
+if [ -z "$SERIAL_NUMBER" ]; then
+    [ "$ISOLATED" = "false" ] || fail_startup "efuse serial unavailable; refusing ambiguous isolated identity"
+    SERIAL_NUMBER="123456"
+    log_message "efuse serial unavailable; using recovery serial"
+fi
+echo "$SERIAL_NUMBER" > "$GADGET/strings/0x409/serialnumber" || fail_startup "cannot set serial"
+echo Spotify > "$GADGET/strings/0x409/manufacturer" || fail_startup "cannot set manufacturer"
+echo Superbird > "$GADGET/strings/0x409/product" || fail_startup "cannot set product string"
+
+mkdir -p "$GADGET/configs/c.1/strings/0x409" || fail_startup "cannot create configuration strings"
+echo 500 > "$GADGET/configs/c.1/MaxPower" || fail_startup "cannot set USB power"
+echo ADB > "$GADGET/configs/c.1/strings/0x409/configuration" || fail_startup "cannot set configuration name"
+
+if [ "$ISOLATED" = "true" ]; then
+    echo 0xcd > "$GADGET/os_desc/b_vendor_code" || fail_startup "cannot set Microsoft vendor code"
+    echo MSFT100 > "$GADGET/os_desc/qw_sign" || fail_startup "cannot set Microsoft signature"
+    if [ -e "$GADGET/os_desc/c.1" ] || [ -L "$GADGET/os_desc/c.1" ]; then
+        [ -L "$GADGET/os_desc/c.1" ] && [ "$(readlink -f "$GADGET/os_desc/c.1")" = "$GADGET/configs/c.1" ] || fail_startup "unexpected Microsoft configuration link"
+    else
+        ln -s "$GADGET/configs/c.1" "$GADGET/os_desc/c.1" || fail_startup "cannot link Microsoft configuration"
+    fi
+    echo 1 > "$GADGET/os_desc/use" || fail_startup "cannot enable Microsoft descriptors"
+else
+    echo 0 > "$GADGET/os_desc/use" || fail_startup "cannot disable absent Microsoft descriptors"
+fi
+
+mkdir -p "$GADGET/functions/ffs.adb" || fail_startup "cannot create ADB function"
+if ! grep -q " /dev/usb-ffs/adb " /proc/mounts; then
+    if ! mount -t functionfs adb /dev/usb-ffs/adb; then
+        fail_startup "FunctionFS mount failed"
+    fi
+fi
+
+if [ "$ISOLATED" = "true" ]; then
+    /bin/sh "$ISOLATION_LAUNCHER" start || fail_startup "private adbd did not initialize descriptors; USB stays unbound"
+elif ! pidof adbd >/dev/null 2>&1; then
+    log_message "starting adbd"
+    /usr/bin/adbd &
+fi
+
+ADB_WAIT=0
+while [ ! -e /dev/usb-ffs/adb/ep0 ] && [ "$ADB_WAIT" -lt 15 ]; do
+    ADB_WAIT=$((ADB_WAIT + 1))
+    sleep 1
+done
+
+if [ -e /dev/usb-ffs/adb/ep0 ]; then
+    log_message "adbd FunctionFS endpoint is ready"
+else
+    fail_startup "adbd endpoint not ready after 15 seconds"
+fi
+
+if [ -e "$GADGET/configs/c.1/ffs.adb" ] || [ -L "$GADGET/configs/c.1/ffs.adb" ]; then
+    [ -L "$GADGET/configs/c.1/ffs.adb" ] && [ "$(readlink -f "$GADGET/configs/c.1/ffs.adb")" = "$GADGET/functions/ffs.adb" ] || fail_startup "unexpected ADB configuration link"
+else
+    ln -s "$GADGET/functions/ffs.adb" "$GADGET/configs/c.1/ffs.adb" || fail_startup "cannot link ADB configuration"
+fi
+
+log_message "binding gadget with serial ${SERIAL_NUMBER}"
+BIND_ATTEMPT=1
+MAX_BIND_ATTEMPTS=10
+BIND_SUCCESS="false"
+while [ "$BIND_ATTEMPT" -le "$MAX_BIND_ATTEMPTS" ]; do
+    if [ "$ISOLATED" = "true" ]; then
+        /bin/sh "$ISOLATION_LAUNCHER" ready || fail_startup "private adbd lost readiness before bind"
+    fi
+    if echo "$UDC_DEVICE" > "$GADGET/UDC"; then
+        BIND_SUCCESS="true"
+        break
+    fi
+
+    log_message "gadget bind attempt ${BIND_ATTEMPT}/${MAX_BIND_ATTEMPTS} failed; retrying"
+    echo "" > "$GADGET/UDC" 2>/dev/null
+    BIND_ATTEMPT=$((BIND_ATTEMPT + 1))
+    sleep 3
+done
+
+if [ "$BIND_SUCCESS" = "true" ]; then
+    log_message "gadget bound successfully"
+else
+    log_message "gadget bind failed after ${MAX_BIND_ATTEMPTS} attempts"
+    exit 1
+fi
+
+start_watchdog
+log_message "startup complete"
+exit 0

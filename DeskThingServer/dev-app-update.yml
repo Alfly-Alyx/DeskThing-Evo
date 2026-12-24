@@ -1,0 +1,4 @@
+provider: github
+owner: ItsRiprod
+repo: DeskThing
+updaterCacheDirName: deskthing-dev-updater

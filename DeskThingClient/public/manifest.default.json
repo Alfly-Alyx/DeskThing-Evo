@@ -1,0 +1,21 @@
+{
+  "name": "DeskThing Evo Client",
+  "id": "deskthing",
+  "short_name": "DT Evo",
+  "description": "Interface personnalisée DeskThing Evo",
+  "reactive": true,
+  "repository": "https://github.com/ItsRiprod/Deskthing-Client/",
+  "author": "Riprod",
+  "version": "0.13.33",
+  "compatibility": {
+    "server": ">=0.11.7",
+    "app": ">=0.11.0"
+  },
+  "context": {
+    "method": 1,
+    "id": 4,
+    "name": "CarThing",
+    "ip": "localhost",
+    "port": 8891
+  }
+}
